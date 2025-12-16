@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ZIA – AI Voice Assistant</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <style>
+    *{box-sizing:border-box}
+    body{
+      margin:0;height:100vh;display:flex;justify-content:center;align-items:center;
+      background:radial-gradient(circle at top,#0f172a,#020617);
+      color:#fff;font-family:system-ui,Segoe UI,sans-serif
+    }
+    .app{max-width:420px;width:100%;text-align:center;padding:28px}
+    h1{font-size:3rem;margin:0}
+    .sub{opacity:.7;margin-bottom:25px}
+    .orb{width:160px;height:160px;margin:20px auto;border-radius:50%;
+      background:radial-gradient(circle,#38bdf8,#1e40af);
+      box-shadow:0 0 60px #38bdf8;animation:pulse 3s infinite}
+    .listen{animation:listen 1.2s infinite alternate}
+    @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+    @keyframes listen{from{box-shadow:0 0 20px #22d3ee}to{box-shadow:0 0 90px #22d3ee}}
+    #status{min-height:24px;margin-top:10px}
+    #log{opacity:.75;font-size:.95rem}
+    button{margin-top:22px;padding:14px 30px;border-radius:30px;border:none;
+      background:#22c55e;font-size:1.05rem;cursor:pointer}
+  </style>
+</head>
+<body>
+<div class="app">
+  <h1>ZIA</h1>
+  <div class="sub">AI Voice Assistant</div>
+  <div id="orb" class="orb"></div>
+  <div id="status">Tap to start</div>
+  <div id="log"></div>
+  <button id="btn">Start</button>
+</div>
+
+<script>
+const btn = document.getElementById('btn');
+const statusEl = document.getElementById('status');
+const logEl = document.getElementById('log');
+const orb = document.getElementById('orb');
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (!SpeechRecognition) {
+  alert("Speech Recognition not supported. Use Chrome.");
+}
+
+const rec = new SpeechRecognition();
+rec.lang = 'en-IN';
+rec.continuous = false;   // VERY IMPORTANT for mobile
+rec.interimResults = false;
+
+let awake = false;
+let listening = false;
+
+function speak(text) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 1;
+  u.pitch = 1.1;
+  speechSynthesis.speak(u);
+}
+
+function startListening() {
+  if (listening) return;
+  listening = true;
+  try {
+    rec.start();
+    statusEl.textContent = "Listening...";
+    orb.classList.add('listen');
+  } catch (e) {}
+}
+
+function stopListening() {
+  listening = false;
+  orb.classList.remove('listen');
+}
+
+rec.onresult = (e) => {
+  const text = e.results[0][0].transcript.toLowerCase();
+  logEl.innerHTML = `<b>You:</b> ${text}`;
+
+  if (!awake && text.includes("hey zia")) {
+    awake = true;
+    speak("Yes, I am listening");
+  } else if (awake) {
+    speak("I heard you say " + text);
+  }
+};
+
+rec.onerror = () => {
+  stopListening();
+};
+
+rec.onend = () => {
+  stopListening();
+  if (awake) setTimeout(startListening, 600);
+};
+
+btn.onclick = () => {
+  speak("Zia is online");
+  startListening();   // REQUIRED user gesture
+};
+
+
+// ===== ONLINE AI (ChatGPT API) =====
+async function aiReply(text){
+  const API_KEY="PUT_YOUR_OPENAI_API_KEY_HERE";
+  const res=await fetch("https://api.openai.com/v1/chat/completions",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+API_KEY},
+    body:JSON.stringify({
+      model:"gpt-4.1-mini",
+      messages:[{role:"system",content:"You are ZIA, a friendly smart voice assistant."},{role:"user",content:text}]
+    })
+  });
+  const data=await res.json();
+  return data.choices[0].message.content;
+}
+
+async function route(cmd){
+  logEl.innerHTML=`<b>You:</b> ${cmd}`;
+
+  if(cmd.includes('time'))return speak(new Date().toLocaleTimeString());
+  if(cmd.includes('date'))return speak(new Date().toDateString());
+  if(cmd.includes('open youtube'))return window.open('https://youtube.com','_blank'),speak('Opening YouTube');
+  if(cmd.includes('open google'))return window.open('https://google.com','_blank'),speak('Opening Google');
+  if(cmd.includes('sleep')){awake=false;orb.classList.remove('listen');return speak('Going to sleep');}
+
+  // AI fallback
+  statusEl.textContent='Thinking…';
+  const reply=await aiReply(cmd);
+  statusEl.textContent='Listening';
+  speak(reply);
+}
+
+rec.onresult=e=>{
+  const t=e.results[e.results.length-1][0].transcript.toLowerCase();
+  if(!awake&&t.includes('hey zia')){
+    awake=true;orb.classList.add('listen');statusEl.textContent='Listening';
+    return speak('Yes, I am listening');
+  }
+  if(awake)route(t)
+}
+rec.onend=()=>awake&&rec.start();
+
+btn.onclick=()=>{rec.start();statusEl.textContent='Say Hey Zia';speak('Zia is online')}
+</script>
+</body>
+</html>
